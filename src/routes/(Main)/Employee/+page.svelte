@@ -1,12 +1,7 @@
 <script>
-    // Importing the Button component from the Flowbite-Svelte library
     import { Button } from 'flowbite-svelte';
-
-    // Importing Firebase configuration and Firestore database instance
     import { firebaseConfig } from '$lib/firebase.client';
     import { db } from '$lib/firebase.client';
-
-    // Importing Firestore functions for database operations
     import {
         collection,
         onSnapshot,
@@ -21,74 +16,51 @@
         arrayUnion,
     } from 'firebase/firestore';
 
-    // Reference to the "Categories" collection in the Firestore database
     const colRef = collection(db, "Categories");
 
-    // Array to store all categories fetched from the database
     let categories = [];
+    let employeeNew = false;
+    let categoryNew = false;
+    let employee = { name: '', category: '', availability: '', notes: '' };
+    let category = { name: '', employees: [] };
 
-    // Real-time listener to fetch and update categories whenever the database changes
+    // Track the selected employee
+    let selectedEmployee = null;
+
+    // Real-time listener for categories
     const unsubscribe = onSnapshot(colRef, (QuerySnapshot) => {
-        let fbCategories = []; // Temporary array to hold the categories
-
-        // Loop through each document in the snapshot
+        let fbCategories = [];
         QuerySnapshot.forEach((doc) => {
-            let category = { ...doc.data(), id: doc.id }; // Add document data and ID
-            fbCategories = [category, ...fbCategories]; // Add to the array
+            let category = { ...doc.data(), id: doc.id };
+            fbCategories = [category, ...fbCategories];
         });
-
-        categories = fbCategories; // Update the categories array with the fetched data
+        categories = fbCategories;
     });
 
-    // State variables to control forms for adding employees or categories
-    let employeeNew = false; // Shows/hides the "New Employee" form
-    let categoryNew = false; // Shows/hides the "New Category" form
+    $: disabled = (employee.name === '') || (employee.category === '') || (employee.availability === '');
+    $: disabled = (category.name === '');
 
-    // Template object for a new employee
-    let employee = { name: '', category: '', availability: '', notes: '' };
-
-    // Template object for a new category
-    let category = {
-        name: '',
-        employees: [],
-    };
-
-    $: disabled = (employee.name === '') || (employee.category === '') || (employee.availability === '')
-    $: disabled = (category.name === '')
-
-    // Function to create a new employee and sort them into the correct category
     const newEmployee = () => {
-        // Create a new employee object from form inputs
         let newEmployeeInformation = {
             name: employee.name,
             category: employee.category,
             availability: employee.availability,
             notes: employee.notes,
         };
-
-        console.log(newEmployeeInformation.notes); // Log notes for debugging
-
-        // Call the function to sort and add the employee into the appropriate category
         sortEmployee(newEmployeeInformation);
-
-        // Reset the employee object and close the form
         employee = { name: '', category: '', availability: '', notes: '' };
         employeeNew = false;
     };
 
-    // Function to add a new employee to the correct category in the database
     const sortEmployee = async (newEmployeeInformation) => {
-        const colRef = collection(db, "Categories"); // Reference to the "Categories" collection
-        const q = query(colRef, where("name", "==", newEmployeeInformation.category)); // Query for the specific category
-        const querySnapshot = await getDocs(q); // Execute the query
+        const colRef = collection(db, "Categories");
+        const q = query(colRef, where("name", "==", newEmployeeInformation.category));
+        const querySnapshot = await getDocs(q);
 
         if (!querySnapshot.empty) {
-            // If the category exists, get its ID and reference
             const categoryDoc = querySnapshot.docs[0];
             const categoryID = categoryDoc.id;
             const categoryRef = doc(db, "Categories", categoryID);
-
-            // Add the new employee to the "employees" array using arrayUnion
             await updateDoc(categoryRef, {
                 employees: arrayUnion({
                     name: String(newEmployeeInformation.name),
@@ -96,100 +68,97 @@
                     notes: String(newEmployeeInformation.notes),
                 }),
             });
-
-            console.log("Employee added successfully to the category:", employee.category); // Success message
+            console.log("Employee added successfully to the category:", employee.category);
         } else {
-            console.log("Category not found:", employee.category); // Error message if category doesn't exist
+            console.log("Category not found:", employee.category);
         }
     };
 
-    // Function to add a new category to the database
     const newEmployeeCategory = async () => {
-        // Add a new document to the "Categories" collection with the category name and empty employee array
         const docRef = await addDoc(collection(db, "Categories"), {
             name: category.name,
-            employees: [{ name: '', availability: '', notes: '' }],
+            employees: [],
         });
-
-        console.log(categories); // Log the updated categories for debugging
-
-        // Reset the category object and close the form
+        console.log(categories);
         category.name = '';
         categoryNew = false;
     };
 
-    let showEmployeeInformation = false;
-
-    //const updateEmployeeInformation = async (employee, employeeAvailability, notes) => {}
+    // Function to handle employee selection
+    const selectEmployee = (employee) => {
+        selectedEmployee = employee; // Set the selected employee
+    };
 </script>
 
 <main>
-    <!-- Display all categories and their employees -->
-    <ol class = "categories">
-        {#each categories as category}
-            <li>
-                <strong class = "category">{category.name}</strong> <!-- Display the category name -->
-                <ul>
-                    {#each category.employees as employee}
-                        <li class = "Button">
-                            <Button on:click = {showEmployeeInformation = true}>{employee.name} - {employee.availability}</Button> <!-- Display employee details -->
-                            {#if employee.notes} {console.log (employee.notes)} {/if} <!-- Display notes if they exist -->
-
-                            {#if showEmployeeInformation} 
-                                <h3>{employee.name}</h3>
-                                <p> {employee.availability}</p>
-                                <p> {employee.notes}</p>
-                                <Button on:click = {showEmployeeInformation = false}> Submit </Button>
-                            {/if}
-                        </li>
-                    {/each}
-                </ul>
-            </li>
-        {/each}
-    </ol>
-
-    <div class = "edit">
-        <!-- Button to open the "New Employee" form -->
-        <Button on:click={() => (employeeNew = true, categoryNew = false )}>New Employee</Button>
-
-        <!-- Button to open the "New Category" form -->
-        <Button on:click={() => (categoryNew = true, employeeNew = false)}>New Employee Category</Button>
-    </div>
-
-    
-    <!-- Form to create a new employee -->
-    {#if employeeNew}
-        <form class = "employeeNew">
-            <input type="text" bind:value={employee.name} placeholder="New Employee Name" />
-
-            <select bind:value={employee.category}>
-                <option value="" disabled selected>Select Category</option>
-                {#each categories as item}
-                    <option>{item.name}</option> <!-- List available categories -->
+    <div class="container">
+        <!-- Left side: Categories and Employees -->
+        <div class="categories-container">
+            <ol class="categories">
+                {#each categories as category}
+                    <li>
+                        <strong class="category">{category.name}</strong>
+                        <ul>
+                            {#each category.employees as employee}
+                                <li class="Button">
+                                    <!-- Button to select an employee -->
+                                    <Button on:click={() => selectEmployee(employee)}>
+                                        {employee.name} - {employee.availability}
+                                    </Button>
+                                </li>
+                            {/each}
+                        </ul>
+                    </li>
                 {/each}
-            </select>
+            </ol>
 
-            <select bind:value={employee.availability}>
-                <option value="" disabled selected>Select Availability</option>
-                <option>Full Time</option>
-                <option>Part Time</option>
-            </select>
+            <div class="edit">
+                <Button on:click={() => (employeeNew = true, categoryNew = false)}>New Employee</Button>
+                <Button on:click={() => (categoryNew = true, employeeNew = false)}>New Employee Category</Button>
+            </div>
 
-            <textarea placeholder="Employee Notes" bind:value={employee.notes}></textarea>
+            <!-- Forms for adding new employees or categories -->
+            {#if employeeNew}
+                <form class="employeeNew">
+                    <input type="text" bind:value={employee.name} placeholder="New Employee Name" />
+                    <select bind:value={employee.category}>
+                        <option value="" disabled selected>Select Category</option>
+                        {#each categories as item}
+                            <option>{item.name}</option>
+                        {/each}
+                    </select>
+                    <select bind:value={employee.availability}>
+                        <option value="" disabled selected>Select Availability</option>
+                        <option>Full Time</option>
+                        <option>Part Time</option>
+                    </select>
+                    <textarea placeholder="Employee Notes" bind:value={employee.notes} maxlength="50"></textarea>
+                    <Button on:click={newEmployee} {disabled}>Register</Button>
+                    <Button on:click={() => employeeNew = false} color="white" class="border border-black">Cancel</Button>
+                </form>
+            {/if}
 
-            <Button on:click={newEmployee} {disabled}>Register</Button> <!-- Submit the employee form -->
-            <Button on:click= {() => employeeNew = false} color = 'white' class = "border border-black"> Cancel </Button>
-        </form>
-    {/if}
+            {#if categoryNew}
+                <form>
+                    <input type="text" bind:value={category.name} placeholder="New Employee Category" />
+                    <Button on:click={newEmployeeCategory} {disabled}>Register</Button>
+                    <Button on:click={() => categoryNew = false} color="white" class="border border-black">Cancel</Button>
+                </form>
+            {/if}
+        </div>
 
-    <!-- Form to create a new category -->
-    {#if categoryNew}
-        <form>
-            <input type="text" bind:value={category.name} placeholder="New Employee Category" />
-            <Button on:click={newEmployeeCategory} {disabled}>Register</Button> <!-- Submit the category form -->
-            <Button on:click= {() => categoryNew = false} color = 'white' class = "border border-black"> Cancel </Button>
-        </form>
-    {/if}
+        <!-- Right side: Selected Employee Information -->
+
+        {#if selectedEmployee}
+        <div class="employee-info">
+                <h3>{selectedEmployee.name}</h3>
+                <p>Availability: {selectedEmployee.availability}</p>
+                <p>Notes: {selectedEmployee.notes}</p>
+                <Button on:click={() => selectedEmployee = false} color="white" class = "border border-black"> Cancel </Button>
+        </div>
+
+        {/if}
+    </div>
 </main>
 
 <style>
@@ -198,6 +167,21 @@
         padding: 3dvh;
         display: flex;
         flex-direction: column;
+    }
+
+    .container {
+        display: flex;
+        gap: 20px;
+    }
+
+    .categories-container {
+        flex: 1;
+    }
+
+    .employee-info {
+        flex: 1;
+        padding: 20px;
+        border-left: 1px solid #ddd;
     }
 
     /* Category header styling */

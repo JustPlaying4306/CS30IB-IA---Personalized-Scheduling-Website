@@ -43,10 +43,24 @@
 
 	// Object to store updated workplace details
 	let newWorkplace = {
-		name: workplace.name, // Initial name value from workplace
-		notes: workplace.notes, // Initial notes value from workplace
+		name: workplace.Workplace?.name, // Initial name value from workplace
+		notes: workplace.Workplace?.notes, // Initial notes value from workplace
 		time: `${timeStart} to ${timeEnd}` // Initial time range
 	};
+
+	// Reactive statement: Update `newWorkplace` when `workplace` changes
+	$: if (workplace.Workplace) {
+		newWorkplace = {
+			name: workplace.Workplace?.name || '',
+			notes: workplace.Workplace?.notes || '',
+			time: workplace.Workplace?.time || '',
+		};
+
+		// Pre-fill timeStart and timeEnd if they exist in the stored time
+		const [start, end] = workplace.Workplace.time?.split(" to ") || ["", ""];
+		timeStart = start;
+		timeEnd = end;
+	}
 
 	// Reactive statement to update the time range in `newWorkplace` dynamically
 	$: newWorkplace.time = `${timeStart} to ${timeEnd}`;
@@ -87,7 +101,7 @@
 			<input bind:value={newWorkplace.name} type="text" placeholder="Workplace Name" />
 
 			<!-- Textarea for workplace notes -->
-			<textarea bind:value={newWorkplace.notes} type="text" placeholder="Notes for Workplace"></textarea>
+			<textarea bind:value={newWorkplace.notes} type="text" placeholder="Notes for Workplace" maxlength="100"></textarea>
 
 			<p>Hours Open</p>
 
@@ -126,6 +140,7 @@
 		
 		<!-- Button to submit the updated workplace data -->
 		<Button on:click={updateWorkplace}>Submit Changes</Button>
+		<Button on:click = {() => edit = false} color = "white" class = "border border-black">Cancel</Button>
 	{/if}
 </main>
 

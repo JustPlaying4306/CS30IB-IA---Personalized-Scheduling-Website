@@ -1,5 +1,3 @@
-
-
 import { browser } from "$app/environment"; // To check if the code is running in the browser
 
 // Imports necessary firebase modules.
