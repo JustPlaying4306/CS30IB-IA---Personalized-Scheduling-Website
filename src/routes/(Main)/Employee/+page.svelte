@@ -14,6 +14,7 @@
         where,
         getDocs,
         arrayUnion,
+        arrayRemove
     } from 'firebase/firestore';
 
     const colRef = collection(db, "Categories");
@@ -37,8 +38,8 @@
         categories = fbCategories;
     });
 
-    $: disabled = (employee.name === '') || (employee.category === '') || (employee.availability === '');
-    $: disabled = (category.name === '');
+    $: disabled = (employee.name === '' || employee.category === '' || employee.availability === '') &&
+    (category.name === '');
 
     const newEmployee = () => {
         let newEmployeeInformation = {
@@ -66,6 +67,7 @@
                     name: String(newEmployeeInformation.name),
                     availability: String(newEmployeeInformation.availability),
                     notes: String(newEmployeeInformation.notes),
+                    category: String(newEmployeeInformation.category)
                 }),
             });
             console.log("Employee added successfully to the category:", employee.category);
@@ -88,6 +90,60 @@
     const selectEmployee = (employee) => {
         selectedEmployee = employee; // Set the selected employee
     };
+
+    async function deleteEmployee(employee) {
+    try {
+        // Reference the "Categories" collection and find the matching category
+        const colRef = collection(db, "Categories");
+        const q = query(colRef, where("name", "==", employee.category));
+        const querySnapshot = await getDocs(q);
+
+        if (!querySnapshot.empty) {
+            const categoryDoc = querySnapshot.docs[0];
+            const categoryID = categoryDoc.id;
+            const categoryRef = doc(db, "Categories", categoryID);
+
+            // Remove the employee object from the array
+            await updateDoc(categoryRef, {
+                employees: arrayRemove({
+                    name: String(employee.name),
+                    availability: String(employee.availability),
+                    notes: String(employee.notes),
+                    category: String(employee.category)
+                }),
+            });
+
+            console.log(` Employee "${employee.name}" removed from category "${employee.category}".`);
+
+            selectedEmployee = null;
+        } else {
+            console.log(` Category "${employee.category}" not found.`);
+        }
+    } catch (error) {
+        console.error(" Error removing employee:", error);
+    }
+}
+
+async function deleteCategory (category) {
+    try{
+
+
+
+
+
+
+
+    }catch{
+
+
+
+
+
+
+
+    }
+}
+
 </script>
 
 <main>
@@ -155,6 +211,7 @@
                 <p>Availability: {selectedEmployee.availability}</p>
                 <p>Notes: {selectedEmployee.notes}</p>
                 <Button on:click={() => selectedEmployee = false} color="white" class = "border border-black"> Cancel </Button>
+                <Button on:click={() => deleteEmployee(selectedEmployee)}>Delete Employee</Button>
         </div>
 
         {/if}

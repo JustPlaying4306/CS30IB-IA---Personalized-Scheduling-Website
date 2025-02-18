@@ -1,148 +1,38 @@
 <script>
-    import { Button } from 'flowbite-svelte';
-    import { onMount } from 'svelte';
-    import { db } from "$lib/firebase.client";
-    import {
-        collection,
-        onSnapshot,
-        doc,
-        query,
-        QuerySnapshot,
-        orderBy,
-        getDocs,
-        where,
-        getDoc,
-        setDoc,
-        updateDoc
-    } from "firebase/firestore";
+  import { Button } from 'flowbite-svelte';
+  import { onMount } from 'svelte';
+  import { db } from "$lib/firebase.client";
+  import {
+      collection,
+      onSnapshot,
+      doc,
+      query,
+      orderBy,
+      getDocs,
+      where,
+      getDoc,
+      setDoc,
+      updateDoc,
+
+	  deleteDoc
+
+  } from "firebase/firestore";
+
+  const docRefWorkplace = doc(db, "Workplace", "Workplace");
+  const colRefCategories = collection(db, "Categories");
+  const colRefSchedules = collection(db, "Schedules");
+
+  // Order categories by name (important!)
+  const q = query(colRefCategories, orderBy("name")); // Create a query
+
+  let workplace = {};
+  let categories = []; // Initialize as an empty array
+  let schedule = [];
+  let categoriesName = [];
 
 
-
-
-
-
-    const docRefWorkplace = doc(db, "Workplace", "Workplace");
-    const colRefCategories = collection(db, "Categories");
-    const colRefSchedules = collection (db, "Schedules");
-
-    // Order categories by name (important!)
-    const q = query(colRefCategories, orderBy("name")); // Create a query
-
-
-    let workplace = {};
-    let categories = []; // Initialize as an empty array
-    let schedule = [];
-    let categoriesName = [];
-
-    $: if (selectedDate) {
-  (async () => {
-    const scheduleRef = doc(db, 'Schedules', `date-${selectedDate}`);
-    const docSnap = await getDoc(scheduleRef);
-
-    if (docSnap.exists()) {
-      const data = docSnap.data();
-      schedule = data.Schedule || [];
-    } else {
-      // Create an empty schedule for the selected date
-      await setDoc(scheduleRef, {
-        date: selectedDate,
-        Schedule: []
-      });
-      schedule = [];
-    }
-  })();
-}
-
-
-const updateSchedule = async () => {
-  const scheduleRef = doc(db, 'Schedules', `date-${selectedDate}`);
-  await updateDoc(scheduleRef, {
-    Schedule: schedule
-  });
-};
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    // Real-time listener for changes in "Workplace" document AND "Categories" collection
-    const unsubscribe = onSnapshot(docRefWorkplace, (docSnap) => { // Callback for docRefWorkplace
-        if (docSnap.exists()) {
-            workplace = { ...docSnap.data() };
-            console.log(workplace);
-        }
-    });
-
-    const unsubscribeCategories = onSnapshot(q, (querySnapshot) => { // Correct callback for colRefCategories
-        let fbCategories = [];
-        querySnapshot.forEach((doc) => { // Use querySnapshot here
-            let category = { ...doc.data(), id: doc.id };
-            fbCategories.push(category); // Append, don't prepend
-        });
-
-        categories = fbCategories;
-        console.log(categories);
-    });
-
-    let selectedEmployee = null
-
-
-
-
-    let currentDate = new Date(); // Tracks the current month/year
-    let selectedDate = ''; // Tracks the currently selected date
-    let showSchedule = false; // Toggles the schedule table visibility
-    let isMouseDown = false; // Tracks whether the mouse is held down
-
-    // Reactive calendar grid
-    $: calendarGrid = renderCalendar(currentDate);
-
-    function renderCalendar(date) {
-        const year = date.getFullYear();
-        const month = date.getMonth();
-        const firstDayOfMonth = new Date(year, month, 1);
-        const lastDayOfMonth = new Date(year, month + 1, 0);
-        const daysInMonth = lastDayOfMonth.getDate();
-        const startDay = firstDayOfMonth.getDay();
-
-        const grid = [];
-        // Add empty cells for days before the first day of the month
-        for (let i = 0; i < startDay; i++) {
-            grid.push({ day: '', date: null });
-        }
-
-        // Add days of the month
-        for (let day = 1; day <= daysInMonth; day++) {
-            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-            grid.push({ day, date: dateStr });
-        }
-        return grid;
-    }
-
-    // Navigate to the previous month
-    function prevMonth() {
-        currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
-    }
-
-    // Navigate to the next month
-    function nextMonth() {
-        currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
-    }
-
-    let timeStart = '';
-    let timeEnd = '';
-
-    $: timeSlots = (() => {
-    const [startTimeStr, endTimeStr] = workplace.Workplace?.time.split(" to ") || ["", ""];
+  function generateTimeSlots(workplaceTime, categories) {
+    const [startTimeStr, endTimeStr] = workplaceTime?.split(" to ") || ["", ""];
 
     const convertToMinutes = (timeStr) => {
         let [time, modifier] = timeStr.split(" ");
@@ -157,310 +47,390 @@ const updateSchedule = async () => {
     const timeStart = convertToMinutes(startTimeStr);
     const timeEnd = convertToMinutes(endTimeStr);
 
-    if (isNaN(timeStart) || isNaN(timeEnd)) return []; // Handle invalid times
-
-    const increment = 30; // 30-minute increments
+    const slotDuration = 30; // 30-minute increments
     const slots = [];
 
-    if (timeStart > timeEnd) {
-        console.error("Start time is after end time.");
-        return []; // Or handle this case differently, e.g., wrap around to the next day
-    }
+    for (let i = timeStart; i <= timeEnd; i += slotDuration) {
+        let hours = Math.floor(i / 60);
+        let minutes = i % 60;
+        let displayHours = hours % 12 || 12; // Convert 0 to 12
+        let modifier = hours < 12 ? "AM" : "PM";
 
+        let timeString = `${displayHours}:${String(minutes).padStart(2, '0')} ${modifier}`;
 
-    for (let time = timeStart; time <= timeEnd; time += increment) {
-        let hours = Math.floor(time / 60);
-        let minutes = time % 60;
+        let slot = { time: timeString };
 
-        // Correctly handle hours > 23 and wrap around.  Also, convert back to 12 hour format.
-        let displayHours = hours % 24;
-        let modifier = displayHours < 12 || displayHours === 24 ? "AM" : "PM";
-        displayHours = displayHours % 12 || 12; // Handle 0 (midnight) and noon (12) correctly.
+        // Initialize each category with an empty string
+        categories.forEach(category => {
+            slot[category.name] = "";
+        });
 
-        const timeString = `${displayHours}:${String(minutes).padStart(2, '0')} ${modifier}`; // Pad only minutes
-        slots.push(timeString);
-
+        slots.push(slot);
     }
 
     return slots;
-})();
+}
 
-let disabledEmployees = new Set(); // Keep track of disabled employees
-let selectedCategoryId = null;
+
+$: if (selectedDate) {
+        (async () => {
+            const scheduleRef = doc(db, 'Schedules', `date-${selectedDate}`);
+            const docSnap = await getDoc(scheduleRef);
+
+            if (docSnap.exists()) {
+                schedule = docSnap.data().Schedule || [];
+            } else {
+                const timeSlots = generateTimeSlots(workplace.Workplace?.time, categories);
+                await setDoc(scheduleRef, { date: selectedDate, Schedule: timeSlots });
+                schedule = timeSlots;
+            }
+        })();
+    }
+
+    const updateSchedule = async () => {
+        if (!selectedDate || schedule.length === 0) {
+            console.error("No schedule data to save.");
+            return;
+        }
+
+        // Create a *new* array to trigger reactivity
+        let updatedSchedule = schedule.map(slot => ({ ...slot })); // Deep copy
+
+        shadedCells.forEach(cellId => {
+            const [date, timeSlot, categoryId] = cellId.split("-");
+            if (date !== selectedDate) return;
+
+            const category = categories.find(c => c.id === categoryId);
+            if (!category) {
+                console.warn("⚠️ Category not found for ID:", categoryId);
+                return;
+            }
+
+            const slotIndex = updatedSchedule.findIndex(slot => slot.time === timeSlot);
+            if (slotIndex === -1) {
+                console.error("Time slot not found in schedule:", timeSlot);
+                return;
+            }
+
+            console.log("Updating:", { timeSlot, category: category.name, employee: selectedEmployee?.name });
+
+            // Update the *new* schedule array
+            updatedSchedule[slotIndex][category.name] = selectedEmployee ? selectedEmployee.name : "";
+        });
+
+        try {
+            const scheduleRef = doc(db, "Schedules", `date-${selectedDate}`);
+            await setDoc(scheduleRef, { Schedule: updatedSchedule });
+            schedule = updatedSchedule; // Assign the *new* array!
+            console.log("Schedule updated successfully!", updatedSchedule);
+        } catch (error) {
+            console.error("Error updating schedule:", error);
+        }
+
+        reset ()
+    };
+
+  // Real-time listener for changes in "Workplace" document AND "Categories" collection
+  const unsubscribe = onSnapshot(docRefWorkplace, (docSnap) => { // Callback for docRefWorkplace
+      if (docSnap.exists()) {
+          workplace = { ...docSnap.data() };
+          console.log(workplace);
+      }
+  });
+
+  const unsubscribeCategories = onSnapshot(q, (querySnapshot) => { // Correct callback for colRefCategories
+      let fbCategories = [];
+      querySnapshot.forEach((doc) => { // Use querySnapshot here
+          let category = { ...doc.data(), id: doc.id };
+          fbCategories.push(category); // Append, don't prepend
+      });
+
+      categories = fbCategories;
+      console.log(categories);
+  });
+
+  let selectedEmployee = null;
+  let currentDate = new Date(); // Tracks the current month/year
+  let selectedDate = ''; // Tracks the currently selected date
+  let showSchedule = false; // Toggles the schedule table visibility
+  let isMouseDown = false; // Tracks whether the mouse is held down
+
+  // Reactive calendar grid
+  $: calendarGrid = renderCalendar(currentDate);
+
+  function renderCalendar(date) {
+      const year = date.getFullYear();
+      const month = date.getMonth();
+      const firstDayOfMonth = new Date(year, month, 1);
+      const lastDayOfMonth = new Date(year, month + 1, 0);
+      const daysInMonth = lastDayOfMonth.getDate();
+      const startDay = firstDayOfMonth.getDay();
+
+      const grid = [];
+      // Add empty cells for days before the first day of the month
+      for (let i = 0; i < startDay; i++) {
+          grid.push({ day: '', date: null });
+      }
+
+      // Add days of the month
+      for (let day = 1; day <= daysInMonth; day++) {
+          const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          grid.push({ day, date: dateStr });
+      }
+      return grid;
+  }
+
+  // Navigate to the previous month
+  function prevMonth() {
+      currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
+  }
+
+  // Navigate to the next month
+  function nextMonth() {
+      currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
+  }
+
+  let timeStart = '';
+  let timeEnd = '';
+
+  $: timeSlots = (() => {
+      const [startTimeStr, endTimeStr] = workplace.Workplace?.time.split(" to ") || ["", ""];
+
+      const convertToMinutes = (timeStr) => {
+          let [time, modifier] = timeStr.split(" ");
+          let [hours, minutes] = time.split(":").map(Number);
+
+          if (modifier === "PM" && hours !== 12) hours += 12;
+          if (modifier === "AM" && hours === 12) hours = 0; // Midnight case
+
+          return (hours * 60) + minutes;
+      };
+
+      const timeStart = convertToMinutes(startTimeStr);
+      const timeEnd = convertToMinutes(endTimeStr);
+
+      if (isNaN(timeStart) || isNaN(timeEnd)) return []; // Handle invalid times
+
+      const increment = 30; // 30-minute increments
+      const slots = [];
+
+      if (timeStart > timeEnd) {
+          console.error("Start time is after end time.");
+          return []; // Or handle this case differently, e.g., wrap around to the next day
+      }
+
+      for (let time = timeStart; time <= timeEnd; time += increment) {
+          let hours = Math.floor(time / 60);
+          let minutes = time % 60;
+
+          // Correctly handle hours > 23 and wrap around. Also, convert back to 12-hour format.
+          let displayHours = hours % 24;
+          let modifier = displayHours < 12 || displayHours === 24 ? "AM" : "PM";
+          displayHours = displayHours % 12 || 12; // Handle 0 (midnight) and noon (12) correctly.
+
+          const timeString = `${displayHours}:${String(minutes).padStart(2, '0')} ${modifier}`; // Pad only minutes
+          slots.push(timeString);
+      }
+
+      return slots;
+  })();
+
+
+  let disabledEmployees = new Set(); // Keep track of disabled employees
+  let selectedCategoryId = null;
 
   const selectEmployee = (employee, categoryId) => {
-    if (selectedEmployee) {
-      // Re-enable the previously selected employee
-      disabledEmployees.delete(selectedEmployee.name);
-    }
-    // Disable the currently selected employee
-    disabledEmployees.add(employee.name);
-    selectedEmployee = employee;  
-    selectedCategoryId = categoryId
-    disabledEmployees = new Set(disabledEmployees); // Force reactivity
-    console.log(disabledEmployees);
-    return true
+      if (selectedEmployee) {
+          // Re-enable the previously selected employee
+          disabledEmployees.delete(selectedEmployee.name);
+      }
+      // Disable the currently selected employee
+      disabledEmployees.add(employee.name);
+      selectedEmployee = employee;
+      selectedCategoryId = categoryId;
+      disabledEmployees = new Set(disabledEmployees); // Force reactivity
+      console.log(disabledEmployees);
+      return true;
   };
 
-let shadedCells = new Set();
+  let shadedCells = new Set();
+    $: shadedCellsArray = Array.from(shadedCells); // Reactive array for class binding
 
-function getCellId(timeSlot, categoryId) {
-  return `${selectedDate}-${timeSlot}-${categoryId}`;
-}
+    function getCellId(timeSlot, categoryId) {
+        return `${selectedDate}-${timeSlot}-${categoryId}`;
+    }
 
-function handleMouseDown(timeSlot, categoryId) {
-  if (categoryId === selectedCategoryId) {
-    isMouseDown = true;
-    shadedCells.add(getCellId(timeSlot, categoryId));
-    schedule.push({ time: timeSlot, [categoryId]: selectedEmployee.name });
-    schedule = schedule; // Force reactivity
-  }
-}
+    function handleMouseDown(timeSlot, categoryId) {
+        if (categoryId === selectedCategoryId && selectedEmployee) {
+            isMouseDown = true;
+            shadedCells.add(getCellId(timeSlot, categoryId));
+            shadedCells = shadedCells; // Force reactivity for Set
+            updateScheduleEntry(timeSlot, categoryId);
+        }
+    }
 
-function handleMouseEnter(timeSlot, categoryId) {
+    function handleMouseEnter(timeSlot, categoryId) {
+        if (isMouseDown && categoryId === selectedCategoryId && selectedEmployee) {
+            shadedCells.add(getCellId(timeSlot, categoryId));
+            shadedCells = shadedCells; // Force reactivity for Set
+            updateScheduleEntry(timeSlot, categoryId);
+        }
+    }
 
-    if (categoryId === selectedCategoryId) {
-  if (isMouseDown) {
-    shadedCells.add(getCellId(timeSlot, categoryId));
-    shadedCells = shadedCells; // Force reactivity
-  }
-}
-}
+    function updateScheduleEntry(timeSlot, categoryId) {
+        const slotIndex = schedule.findIndex(slot => slot.time === timeSlot);
+        if (slotIndex !== -1) {
+            const category = categories.find(c => c.id === categoryId);
+            if (category) {
+                schedule = schedule.map((slot, index) => {
+                    if (index === slotIndex) {
+                        return { ...slot, [category.name]: selectedEmployee.name };
+                    }
+                    return slot;
+                });
+            }
+        }
+    }
 
-function handleMouseUp() {
-  isMouseDown = false;
-}
+    const reset = () => {
+      edit = false;
+      shadedCellsArray = []
 
-function clearSetSchedule() {
-  shadedCells = new Set([...shadedCells].filter(cellId => !cellId.startsWith(selectedDate)));
-  shadedCells = shadedCells; // Force Svelte reactivity
-}
-    let edit = false;
+    }
 
-    
-
-    onMount(() => {
-        // Return unsubscribe functions to prevent memory leaks
-        return () => {
-            unsubscribe();
-            unsubscribeCategories();
-        };
-    });
-
-
-
-
-// Prevent text selection while dragging
-function handleSelectStart(event) {
-      if (isMouseDown) {
-        event.preventDefault();
-      }
+    function handleMouseUp() {
+        isMouseDown = false;
     }
 
 
+    async function clearSetSchedule(date) {
+        try {
+            const scheduleRef = doc(db, "Schedules", `date-${date}`);
+            await deleteDoc(scheduleRef);
+            console.log(`Schedule for ${date} deleted successfully.`);
+            shadedCellsArray = []
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  </script>
+            const timeSlots = generateTimeSlots(workplace.Workplace?.time, categories);
+                await setDoc(scheduleRef, { date: selectedDate, Schedule: timeSlots });
+                schedule = timeSlots;
+        } catch (error) {
+            console.error("Error deleting schedule:", error);
+        }
+    }
+    
   
 
+  let edit = false;
 
+  onMount(() => {
+      // Return unsubscribe functions to prevent memory leaks
+      return () => {
+          unsubscribe();
+          unsubscribeCategories();
+      };
+  });
 
+  // Prevent text selection while dragging
+  function handleSelectStart(event) {
+      if (isMouseDown) {
+          event.preventDefault();
+      }
+  }
+</script>
 
-
-
-
-
-
-
-
-
-
-  <main>
-
-
-
-
-
-    <div class="calendar-container">
+<main>
+  <div class="calendar-container">
       <h1>Local Calendar</h1>
       <div class="calendar-header">
-        <button on:click={prevMonth}>← Previous</button>
-        <h2>{currentDate.toLocaleString('default', { month: 'long' })} {currentDate.getFullYear()}</h2>
-        <button on:click={nextMonth}>Next →</button>
+          <button on:click={prevMonth}>← Previous</button>
+          <h2>{currentDate.toLocaleString('default', { month: 'long' })} {currentDate.getFullYear()}</h2>
+          <button on:click={nextMonth}>Next →</button>
       </div>
       <div class="calendar-grid">
-        {#each calendarGrid as cell}
-          <button
-            class="calendar-cell"
-            class:selected={cell.date === selectedDate}
-            on:click={() => {
-              selectedDate = cell.date;
-              showSchedule = true;
-            }}
-          >
-            {cell.day}
-          </button>
-        {/each}
-      </div>
-    </div>
-  
-
-    <table>
-      <thead>
-        <tr>
-          <th>Time</th>
-          {#each categoriesName as category}
-            <th>{category}</th>
+          {#each calendarGrid as cell}
+              <button
+                  class="calendar-cell"
+                  class:selected={cell.date === selectedDate}
+                  on:click={() => {
+                      selectedDate = cell.date;
+                      showSchedule = true;
+                  }}
+              >
+                  {cell.day}
+              </button>
           {/each}
-        </tr>
-      </thead>
-      <tbody>
-        {#each schedule as entry}
-          <tr>
-            <td>{entry.time}</td>
-            {#each categoriesName as category}
-              <td>{entry[category]}</td>
-            {/each}
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+      </div>
+  </div>
 
-
-
-
-    {#if edit}
-    <Button on:click={updateSchedule}>Save Schedule</Button>
+  {#if showSchedule}
+      <div class="schedule-container">
+          <h2>{selectedDate} Schedule</h2>
+          <table>
+              <thead>
+                  <tr>
+                      <th>Time</th>
+                      {#each categories as category}
+                          <th>{category.name}</th>
+                      {/each}
+                  </tr>
+              </thead>
+              <tbody>
+                {#each schedule as slot}
+                    <tr>
+                        <td>{slot.time}</td>
+                        {#each categories as category}
+                            <td
+                                class:shaded={shadedCellsArray.includes(getCellId(slot.time, category.id))}
+                                on:mousedown={() => handleMouseDown(slot.time, category.id)}
+                                on:mouseenter={() => handleMouseEnter(slot.time, category.id)}
+                            >
+                                {slot[category.name] || ""} <!-- Display assigned employee -->
+                            </td>
+                        {/each}
+                    </tr>
+                {/each}
+              </tbody>              
+        </table>
+          {#if edit}
+              <Button on:click={clearSetSchedule (selectedDate)}>Clear</Button>
+          {/if}
+      </div>
   {/if}
 
+  {#if edit}
+      <Button on:click={updateSchedule}>Save Schedule</Button>
+  {/if}
 
-
-
-    <label class="inline-flex items-center cursor-pointer">
+  <label class="inline-flex items-center cursor-pointer">
       <input type="checkbox" bind:checked={edit} class="sr-only peer">
       <div class="relative w-11 h-6 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
       <span class="ms-3 text-sm font-medium text-gray-900"> Edit Schedule </span>
-    </label>
-
-
-
-
-    <!--
-      {#if showSchedule}
-    <div class="schedule-container">
-      <h2>{selectedDate} Schedule</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Time</th>
-            {#each categories as category}
-              <th>{category.name}</th>
-            {/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each timeSlots as timeSlot}
-            <tr>
-              <td>{timeSlot}</td>
-              {#each categories as category}
-                {#if edit}
-                  <td
-                    class:shaded={shadedCells.has(getCellId(timeSlot, category.id))}
-                    on:mousedown={() => handleMouseDown(timeSlot, category.id)}
-                    on:mouseenter={() => handleMouseEnter(timeSlot, category.id)}
-                  ></td>
-                {/if}
-              {/each}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      {#if edit}
-        <Button on:click={clearSetSchedule}>Clear</Button>
-      {/if}
-    </div>
-  {/if}
-
-
-
-
-  -->
-
-
-
-  
+  </label>
 
   {#if edit}
-    <ol class="categories">
-      {#each categories as category}
-        <li>
-          <strong class="category">{category.name}</strong>
-          <ul>
-            {#each category.employees as employee}
-              <li class="Button">
-                <Button
-                  on:click={() => selectEmployee(employee, category.id)}
-                  disabled={disabledEmployees.has(employee.name)} >
-                  {employee.name} - {employee.availability}
-                </Button>
+      <ol class="categories">
+          {#each categories as category}
+              <li>
+                  <strong class="category">{category.name}</strong>
+                  <ul>
+                      {#each category.employees as employee}
+                          <li class="Button">
+                              <Button
+                                  on:click={() => selectEmployee(employee, category.id)}
+                                  disabled={disabledEmployees.has(employee.name)} >
+                                  {employee.name} - {employee.availability}
+                              </Button>
+                          </li>
+                      {/each}
+                  </ul>
               </li>
-            {/each}
-          </ul>
-        </li>
-      {/each}
-    </ol>
+          {/each}
+      </ol>
   {/if}
+</main>
 
-
-        
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  </main>
-
-  
-  <style>
-    .calendar-container {
+<style>
+  .calendar-container {
       background: white;
       padding: 20px;
       border-radius: 10px;
@@ -468,22 +438,22 @@ function handleSelectStart(event) {
       width: 400px;
       text-align: center;
       margin-bottom: 20px;
-    }
-  
-    .calendar-header {
+  }
+
+  .calendar-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 20px;
-    }
-  
-    .calendar-grid {
+  }
+
+  .calendar-grid {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
       gap: 5px;
-    }
-  
-    .calendar-cell {
+  }
+
+  .calendar-cell {
       padding: 10px;
       border: 1px solid #ddd;
       cursor: pointer;
@@ -492,50 +462,50 @@ function handleSelectStart(event) {
       font: inherit;
       text-align: center;
       width: 100%;
-    }
-  
-    .calendar-cell:hover {
+  }
+
+  .calendar-cell:hover {
       background: #f0f0f0;
-    }
-  
-    .calendar-cell.selected {
+  }
+
+  .calendar-cell.selected {
       background: coral;
       color: white;
-    }
-  
-    .schedule-container {
+  }
+
+  .schedule-container {
       margin-top: 20px;
       width: 100%;
       max-width: 600px;
-    }
-  
-    table {
+  }
+
+  table {
       width: 100%;
       border-collapse: collapse;
       background-color: white;
       box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-    }
-  
-    th, td {
+  }
+
+  th, td {
       border: 1px solid #ddd;
       padding: 10px;
       text-align: center;
-    }
-  
-    th {
+  }
+
+  th {
       background-color: coral;
       color: white;
-    }
-  
-    td {
+  }
+
+  td {
       cursor: pointer;
-    }
-  
-    td.shaded {
+  }
+
+  td.shaded {
       background-color: #ccc;
-    }
-  
-    main {
+  }
+
+  main {
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -543,11 +513,11 @@ function handleSelectStart(event) {
       background-color: #f4f4f4;
       font-family: Arial, sans-serif;
       min-height: 100vh;
-    }
-  
-    .inline-flex {
+  }
+
+  .inline-flex {
       margin-top: 20px;
-    }
-  </style>
-  
-  <svelte:window on:mouseup={handleMouseUp} on:selectstart={handleSelectStart} />
+  }
+</style>
+
+<svelte:window on:mouseup={handleMouseUp} on:selectstart={handleSelectStart} />
