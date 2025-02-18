@@ -8,17 +8,71 @@
         doc,
         query,
         QuerySnapshot,
-        orderBy 
+        orderBy,
+        getDocs,
+        where,
+        getDoc,
+        setDoc,
+        updateDoc
     } from "firebase/firestore";
+
+
+
+
+
 
     const docRefWorkplace = doc(db, "Workplace", "Workplace");
     const colRefCategories = collection(db, "Categories");
+    const colRefSchedules = collection (db, "Schedules");
 
     // Order categories by name (important!)
     const q = query(colRefCategories, orderBy("name")); // Create a query
 
+
     let workplace = {};
     let categories = []; // Initialize as an empty array
+    let schedule = [];
+    let categoriesName = [];
+
+    $: if (selectedDate) {
+  (async () => {
+    const scheduleRef = doc(db, 'Schedules', `date-${selectedDate}`);
+    const docSnap = await getDoc(scheduleRef);
+
+    if (docSnap.exists()) {
+      const data = docSnap.data();
+      schedule = data.Schedule || [];
+    } else {
+      // Create an empty schedule for the selected date
+      await setDoc(scheduleRef, {
+        date: selectedDate,
+        Schedule: []
+      });
+      schedule = [];
+    }
+  })();
+}
+
+
+const updateSchedule = async () => {
+  const scheduleRef = doc(db, 'Schedules', `date-${selectedDate}`);
+  await updateDoc(scheduleRef, {
+    Schedule: schedule
+  });
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
 
     // Real-time listener for changes in "Workplace" document AND "Categories" collection
     const unsubscribe = onSnapshot(docRefWorkplace, (docSnap) => { // Callback for docRefWorkplace
@@ -155,10 +209,11 @@ function getCellId(timeSlot, categoryId) {
 }
 
 function handleMouseDown(timeSlot, categoryId) {
-    if (categoryId === selectedCategoryId) {
-  isMouseDown = true;
-  shadedCells.add(getCellId(timeSlot, categoryId));
-  shadedCells = shadedCells; // Force reactivity
+  if (categoryId === selectedCategoryId) {
+    isMouseDown = true;
+    shadedCells.add(getCellId(timeSlot, categoryId));
+    schedule.push({ time: timeSlot, [categoryId]: selectedEmployee.name });
+    schedule = schedule; // Force reactivity
   }
 }
 
@@ -201,6 +256,27 @@ function handleSelectStart(event) {
         event.preventDefault();
       }
     }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -252,6 +328,33 @@ function handleSelectStart(event) {
     </div>
   
 
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          {#each categoriesName as category}
+            <th>{category}</th>
+          {/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each schedule as entry}
+          <tr>
+            <td>{entry.time}</td>
+            {#each categoriesName as category}
+              <td>{entry[category]}</td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+
+
+
+
+    {#if edit}
+    <Button on:click={updateSchedule}>Save Schedule</Button>
+  {/if}
 
 
 
@@ -265,7 +368,7 @@ function handleSelectStart(event) {
 
 
 
-
+    <!--
       {#if showSchedule}
     <div class="schedule-container">
       <h2>{selectedDate} Schedule</h2>
@@ -301,6 +404,14 @@ function handleSelectStart(event) {
     </div>
   {/if}
 
+
+
+
+  -->
+
+
+
+  
 
   {#if edit}
     <ol class="categories">
@@ -346,94 +457,7 @@ function handleSelectStart(event) {
 
 
   </main>
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
+
   
   <style>
     .calendar-container {
