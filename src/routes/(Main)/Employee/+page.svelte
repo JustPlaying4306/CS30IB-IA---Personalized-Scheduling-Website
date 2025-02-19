@@ -126,21 +126,21 @@
 
 async function deleteCategory (category) {
     try{
+        const colRef = collection(db, 'Categories')
+        const q = query(colRef, where("name", "==", category));
 
+        const querySnapshot = await getDocs(q);
 
+        if (!querySnapshot.empty) {
+            const categoryDoc = querySnapshot.docs[0];
+            const categoryID = categoryDoc.id;
+            const categoryRef = doc(db, "Categories", categoryID);
 
+            await deleteDoc (categoryRef);
+        }
 
-
-
-
-    }catch{
-
-
-
-
-
-
-
+    } catch {
+        console.log (error)
     }
 }
 
@@ -148,130 +148,165 @@ async function deleteCategory (category) {
 
 <main>
     <div class="container">
-        <!-- Left side: Categories and Employees -->
-        <div class="categories-container">
-            <ol class="categories">
-                {#each categories as category}
-                    <li>
-                        <strong class="category">{category.name}</strong>
-                        <ul>
-                            {#each category.employees as employee}
-                                <li class="Button">
-                                    <!-- Button to select an employee -->
-                                    <Button on:click={() => selectEmployee(employee)}>
-                                        {employee.name} - {employee.availability}
-                                    </Button>
-                                </li>
-                            {/each}
-                        </ul>
-                    </li>
+      <!-- Left side: Categories and Employees -->
+      <div class="categories-container">
+        <ol class="categories">
+          {#each categories as category}
+            <li class="category-column">
+              <div class="category-header">
+                <strong class="category">{category.name}</strong>
+                <Button on:click={() => deleteCategory(category.name)}>
+                  <img src="/Delete.png" alt="delete" class="w-5 h-5"/>
+                </Button>
+              </div>
+              <ul class="employee-list">
+                {#each category.employees as employee}
+                  <li class="Button">
+                    <!-- Button to select an employee -->
+                    <Button on:click={() => selectEmployee(employee)}>
+                      {employee.name} - {employee.availability}
+                    </Button>
+                  </li>
                 {/each}
-            </ol>
-
-            <div class="edit">
-                <Button on:click={() => (employeeNew = true, categoryNew = false)}>New Employee</Button>
-                <Button on:click={() => (categoryNew = true, employeeNew = false)}>New Employee Category</Button>
-            </div>
-
-            <!-- Forms for adding new employees or categories -->
-            {#if employeeNew}
-                <form class="employeeNew">
-                    <input type="text" bind:value={employee.name} placeholder="New Employee Name" />
-                    <select bind:value={employee.category}>
-                        <option value="" disabled selected>Select Category</option>
-                        {#each categories as item}
-                            <option>{item.name}</option>
-                        {/each}
-                    </select>
-                    <select bind:value={employee.availability}>
-                        <option value="" disabled selected>Select Availability</option>
-                        <option>Full Time</option>
-                        <option>Part Time</option>
-                    </select>
-                    <textarea placeholder="Employee Notes" bind:value={employee.notes} maxlength="50"></textarea>
-                    <Button on:click={newEmployee} {disabled}>Register</Button>
-                    <Button on:click={() => employeeNew = false} color="white" class="border border-black">Cancel</Button>
-                </form>
-            {/if}
-
-            {#if categoryNew}
-                <form>
-                    <input type="text" bind:value={category.name} placeholder="New Employee Category" />
-                    <Button on:click={newEmployeeCategory} {disabled}>Register</Button>
-                    <Button on:click={() => categoryNew = false} color="white" class="border border-black">Cancel</Button>
-                </form>
-            {/if}
+              </ul>
+            </li>
+          {/each}
+        </ol>
+  
+        <div class="edit">
+          <Button on:click={() => (employeeNew = true, categoryNew = false)}>New Employee</Button>
+          <Button on:click={() => (categoryNew = true, employeeNew = false)}>New Employee Category</Button>
         </div>
-
-        <!-- Right side: Selected Employee Information -->
-
-        {#if selectedEmployee}
-        <div class="employee-info">
-                <h3>{selectedEmployee.name}</h3>
-                <p>Availability: {selectedEmployee.availability}</p>
-                <p>Notes: {selectedEmployee.notes}</p>
-                <Button on:click={() => selectedEmployee = false} color="white" class = "border border-black"> Cancel </Button>
-                <Button on:click={() => deleteEmployee(selectedEmployee)}>Delete Employee</Button>
-        </div>
-
+  
+        <!-- Forms for adding new employees or categories -->
+        {#if employeeNew}
+          <form class="employeeNew">
+            <input type="text" bind:value={employee.name} placeholder="New Employee Name" />
+            <select bind:value={employee.category}>
+              <option value="" disabled selected>Select Category</option>
+              {#each categories as item}
+                <option>{item.name}</option>
+              {/each}
+            </select>
+            <select bind:value={employee.availability}>
+              <option value="" disabled selected>Select Availability</option>
+              <option>Full Time</option>
+              <option>Part Time</option>
+            </select>
+            <textarea placeholder="Employee Notes" bind:value={employee.notes} maxlength="50"></textarea>
+            <Button on:click={newEmployee} {disabled}>Register</Button>
+            <Button on:click={() => employeeNew = false} color="white" class="border border-black">Cancel</Button>
+          </form>
         {/if}
+  
+        {#if categoryNew}
+          <form class="registrationCategory">
+            <input type="text" bind:value={category.name} placeholder="New Employee Category" />
+            <Button on:click={newEmployeeCategory} {disabled}>Register</Button>
+            <Button on:click={() => categoryNew = false} color="white" class="border border-black">Cancel</Button>
+          </form>
+        {/if}
+      </div>
+  
+      <!-- Right side: Selected Employee Information -->
+      {#if selectedEmployee}
+        <div class="employee-info">
+          <h3>{selectedEmployee.name}</h3>
+          <p>Availability: {selectedEmployee.availability}</p>
+          <p>Notes: {selectedEmployee.notes}</p>
+          <Button on:click={() => selectedEmployee = false} color="white" class="border border-black">Cancel</Button>
+          <Button on:click={() => deleteEmployee(selectedEmployee)}>Delete Employee</Button>
+        </div>
+      {/if}
     </div>
-</main>
-
-<style>
+  </main>
+  
+  <style>
     /* Main container layout */
     main {
-        padding: 3dvh;
-        display: flex;
-        flex-direction: column;
+      padding: 3dvh;
+      display: flex;
+      flex-direction: row;
     }
-
+  
     .container {
-        display: flex;
-        gap: 20px;
+      display: flex;
+      gap: 20px;
+      width: 100%;
     }
-
+  
     .categories-container {
-        flex: 1;
+      flex: 1;
     }
-
-    .employee-info {
-        flex: 1;
-        padding: 20px;
-        border-left: 1px solid #ddd;
-    }
-
-    /* Category header styling */
-    .category {
-        padding-bottom: 5px;
-        font-size: 4dvh;
-        text-decoration: underline;
-    }
-
-    /* Categories container layout */
+  
+    /* Categories grid layout */
     .categories {
-        display: flex;
-        flex-direction: column;
-        gap: 25px;
-        padding-bottom: 3dvh;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); /* Adjust minmax for column width */
+      gap: 20px; /* Space between columns */
     }
-
-    /* Button container within a category */
+  
+    .category-column {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: white;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+  
+    .category-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  
+    .category {
+      font-size: 4dvh;
+      text-decoration: underline;
+    }
+  
+    .employee-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+  
     .Button {
-        max-width: 25%;
-        padding-bottom: 1.5dvh;
+      max-width: 100%; /* Ensure buttons take full width */
     }
-
+  
     /* Edit buttons section */
     .edit {
-        padding-bottom: 30px;
+      padding-top: 30px;
+      padding-bottom: 15px;
     }
-
+  
     /* Form for adding a new employee */
     .employeeNew {
-        display: flex;
-        flex-direction: column;
-        gap: 30px;
-        width: 50%;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      width: 50%;
     }
-</style>
+  
+    .registrationCategory {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      width: 50%;
+      padding-top: 2dvh;
+    }
+  
+    /* Employee info section */
+    .employee-info {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      padding: 20px;
+      gap: 15px;
+      border-left: 1px solid #0000;
+      background-color: #CBCBCB;
+    }
+  </style>

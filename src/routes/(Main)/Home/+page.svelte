@@ -13,7 +13,6 @@
       getDoc,
       setDoc,
       updateDoc,
-
 	  deleteDoc
 
   } from "firebase/firestore";
@@ -339,184 +338,265 @@ $: if (selectedDate) {
 </script>
 
 <main>
-  <div class="calendar-container">
-      <h1>Local Calendar</h1>
+  {#if edit}
+    <div class="sidebar">
+      <ol class="categories">
+        {#each categories as category}
+          <li>
+            <strong class="category">{category.name}</strong>
+            <ul>
+              {#each category.employees as employee}
+                <li class="Button">
+                  <Button
+                    on:click={() => selectEmployee(employee, category.id)}
+                    disabled={disabledEmployees.has(employee.name)} >
+                    {employee.name} - {employee.availability}
+                  </Button>
+                </li>
+              {/each}
+            </ul>
+          </li>
+        {/each}
+      </ol>
+    </div>
+  {/if}
+
+  <div class="content">
+    <div class="calendar-container">
+      <h1>Schedule Calendar</h1>
       <div class="calendar-header">
-          <button on:click={prevMonth}>← Previous</button>
-          <h2>{currentDate.toLocaleString('default', { month: 'long' })} {currentDate.getFullYear()}</h2>
-          <button on:click={nextMonth}>Next →</button>
+        <button on:click={prevMonth}>← Back   </button>
+        <h2>{currentDate.toLocaleString('default', { month: 'long' })} {currentDate.getFullYear()}</h2>
+        <button on:click={nextMonth}>Next →</button>
       </div>
       <div class="calendar-grid">
-          {#each calendarGrid as cell}
-              <button
-                  class="calendar-cell"
-                  class:selected={cell.date === selectedDate}
-                  on:click={() => {
-                      selectedDate = cell.date;
-                      showSchedule = true;
-                  }}
-              >
-                  {cell.day}
-              </button>
-          {/each}
+        {#each calendarGrid as cell}
+          <button
+            class="calendar-cell"
+            class:selected={cell.date === selectedDate}
+            on:click={() => {
+              selectedDate = cell.date;
+              showSchedule = true;
+            }}
+          >
+            {cell.day}
+          </button>
+        {/each}
       </div>
-  </div>
+    </div>
 
-  {#if showSchedule}
+    {#if showSchedule}
       <div class="schedule-container">
-          <h2>{selectedDate} Schedule</h2>
-          <table>
-              <thead>
-                  <tr>
-                      <th>Time</th>
-                      {#each categories as category}
-                          <th>{category.name}</th>
-                      {/each}
-                  </tr>
-              </thead>
-              <tbody>
-                {#each schedule as slot}
-                    <tr>
-                        <td>{slot.time}</td>
-                        {#each categories as category}
-                            <td
-                                class:shaded={shadedCellsArray.includes(getCellId(slot.time, category.id))}
-                                on:mousedown={() => handleMouseDown(slot.time, category.id)}
-                                on:mouseenter={() => handleMouseEnter(slot.time, category.id)}
-                            >
-                                {slot[category.name] || ""} <!-- Display assigned employee -->
-                            </td>
-                        {/each}
-                    </tr>
+        <h2 class="date">{selectedDate} Schedule</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              {#each categories as category}
+                <th>{category.name}</th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            {#each schedule as slot}
+              <tr>
+                <td>{slot.time}</td>
+                {#each categories as category}
+                  <td
+                    class:shaded={shadedCellsArray.includes(getCellId(slot.time, category.id))}
+                    on:mousedown={() => handleMouseDown(slot.time, category.id)}
+                    on:mouseenter={() => handleMouseEnter(slot.time, category.id)}
+                  >
+                    {slot[category.name] || ""} <!-- Display assigned employee -->
+                  </td>
                 {/each}
-              </tbody>              
+              </tr>
+            {/each}
+          </tbody>
         </table>
-          {#if edit}
-              <Button on:click={clearSetSchedule (selectedDate)}>Clear</Button>
-          {/if}
+        {#if edit}
+        <div class = "Buttons">
+          <Button on:click={clearSetSchedule(selectedDate)}>Clear</Button>
+          <Button on:click={updateSchedule}>Save Schedule</Button>
+        </div>
+        {/if}
       </div>
-  {/if}
+    {/if}
 
-  {#if edit}
-      <Button on:click={updateSchedule}>Save Schedule</Button>
-  {/if}
-
-  <label class="inline-flex items-center cursor-pointer">
+    <label class="inline-flex items-center cursor-pointer">
       <input type="checkbox" bind:checked={edit} class="sr-only peer">
       <div class="relative w-11 h-6 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
       <span class="ms-3 text-sm font-medium text-gray-900"> Edit Schedule </span>
-  </label>
-
-  {#if edit}
-      <ol class="categories">
-          {#each categories as category}
-              <li>
-                  <strong class="category">{category.name}</strong>
-                  <ul>
-                      {#each category.employees as employee}
-                          <li class="Button">
-                              <Button
-                                  on:click={() => selectEmployee(employee, category.id)}
-                                  disabled={disabledEmployees.has(employee.name)} >
-                                  {employee.name} - {employee.availability}
-                              </Button>
-                          </li>
-                      {/each}
-                  </ul>
-              </li>
-          {/each}
-      </ol>
-  {/if}
+    </label>
+  </div>
 </main>
 
 <style>
+  main {
+    position: relative; /* Ensure the sidebar is positioned relative to the main container */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    background-color: #f4f4f4;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+  }
+
+  .sidebar {
+    position: absolute; /* Position the sidebar absolutely */
+    top: 20px; /* Align with the top of the main container */
+    left: 20px; /* Position on the left side */
+    width: 225px;
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    z-index: 10; /* Ensure the sidebar is above other content */
+  }
+
+  .Button {
+    display: flex;
+    flex-direction: column;
+    padding-top: 1dvh;
+  }
+
+  .categories {
+    display:flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .content {
+    width: 100%;
+    max-width: 800px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
   .calendar-container {
-      background: white;
-      padding: 20px;
-      border-radius: 10px;
-      box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-      width: 400px;
-      text-align: center;
-      margin-bottom: 20px;
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    width: 400px;
+    text-align: center;
+    margin-bottom: 20px;
   }
 
   .calendar-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    font-size: 1.2em;
+    color: #333;
+  }
+
+  .calendar-header button {
+    font-size: 0.9em;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #333;
+    padding: 5px 10px;
+    border-radius: 6px;
+    transition: background 0.2s ease;
+  }
+
+  .calendar-header button:hover {
+    background: #f8f8f8;
   }
 
   .calendar-grid {
-      display: grid;
-      grid-template-columns: repeat(7, 1fr);
-      gap: 5px;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
   }
 
   .calendar-cell {
-      padding: 10px;
-      border: 1px solid #ddd;
-      cursor: pointer;
-      background: none;
-      border: none;
-      font: inherit;
-      text-align: center;
-      width: 100%;
+    padding: 10px;
+    border: 1px solid #e0e0e0;
+    cursor: pointer;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: center;
+    width: 100%;
+    font-size: 1em;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    color: #333;
   }
 
   .calendar-cell:hover {
-      background: #f0f0f0;
+    background: #f8f8f8;
+    transform: scale(1.05);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
   }
 
   .calendar-cell.selected {
-      background: coral;
-      color: white;
+    background: coral;
+    color: white;
+    font-weight: bold;
+    box-shadow: 0 2px 8px rgba(255, 127, 80, 0.3);
   }
 
   .schedule-container {
-      margin-top: 20px;
-      width: 100%;
-      max-width: 600px;
+    margin-top: 20px;
+    width: 100%;
+    max-width: 600px;
   }
 
   table {
-      width: 100%;
-      border-collapse: collapse;
-      background-color: white;
-      box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+    width: 100%;
+    border-collapse: collapse;
+    background-color: white;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    border-radius: 12px;
+    overflow: hidden;
   }
 
   th, td {
-      border: 1px solid #ddd;
-      padding: 10px;
-      text-align: center;
+    border: 1px solid #e0e0e0;
+    padding: 10px;
+    text-align: center;
+    font-size: 1em;
   }
 
   th {
-      background-color: coral;
-      color: white;
+    background-color: coral;
+    color: white;
+    font-weight: bold;
   }
 
   td {
-      cursor: pointer;
+    cursor: pointer;
+    transition: background 0.2s ease;
+  }
+
+  td:hover {
+    background: #f8f8f8;
   }
 
   td.shaded {
-      background-color: #ccc;
+    background-color: #f0f0f0;
+    color: #999;
   }
 
-  main {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 20px;
-      background-color: #f4f4f4;
-      font-family: Arial, sans-serif;
-      min-height: 100vh;
+  .Buttons{
+    display: flex;
+    flex-direction: row;
+    padding-top: 1.5dvh;
+    gap: 12px;
+
+
+    
   }
 
   .inline-flex {
-      margin-top: 20px;
+    margin-top: 20px;
   }
 </style>
 

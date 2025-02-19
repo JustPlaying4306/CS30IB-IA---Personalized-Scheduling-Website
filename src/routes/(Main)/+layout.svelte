@@ -6,9 +6,10 @@
     let username;
 
     authStore.subscribe(curr => {
-        username = curr?.currentUser?.email;
-        console.log('CURR', curr)
-    })
+    if (curr?.currentUser?.email) {
+        username = curr.currentUser.email.split('@')[0]; // Extract username before '@'
+    }
+});
 </script>
 
 <main>
