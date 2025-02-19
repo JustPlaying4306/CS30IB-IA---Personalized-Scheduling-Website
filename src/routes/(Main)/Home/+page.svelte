@@ -427,13 +427,21 @@ $: if (selectedDate) {
               <tr>
                 <td>{slot.time}</td>
                 {#each categories as category}
-                  <td
-                    class:shaded={shadedCellsArray.includes(getCellId(slot.time, category.id))}
-                    on:mousedown={() => handleMouseDown(slot.time, category.id)}
-                    on:mouseenter={() => handleMouseEnter(slot.time, category.id)}
-                  >
-                    {slot[category.name] || ""} <!-- Display assigned employee -->
-                  </td>
+
+                {#if edit}
+  <td
+    class:shaded={shadedCellsArray.includes(getCellId(slot.time, category.id))}
+    on:mousedown={() => handleMouseDown(slot.time, category.id)}
+    on:mouseenter={() => handleMouseEnter(slot.time, category.id)}
+  >
+    {slot[category.name] || ""} <!-- Display assigned employee -->
+  </td>
+{:else}
+  <td class:shaded={shadedCellsArray.includes(getCellId(slot.time, category.id))}>
+    {slot[category.name] || ""} <!-- Display assigned employee -->
+  </td>
+{/if}
+
                 {/each}
               </tr>
             {/each}
