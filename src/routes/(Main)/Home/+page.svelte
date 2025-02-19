@@ -86,6 +86,31 @@ $: if (selectedDate) {
         })();
     }
 
+    $: if (workplace.Workplace?.time && selectedDate) {
+    (async () => {
+        console.log("Workplace time changed! Resetting schedule...");
+        
+        // Reference to the schedule document
+        const scheduleRef = doc(db, "Schedules", `date-${selectedDate}`);
+
+        // Generate a new empty schedule
+        const newSchedule = generateTimeSlots(workplace.Workplace?.time, categories);
+
+        try {
+            // Overwrite the existing schedule with the new empty one
+            await setDoc(scheduleRef, { date: selectedDate, Schedule: newSchedule });
+
+            // Update the local schedule state
+            schedule = newSchedule;
+
+            console.log("Schedule reset successfully!");
+        } catch (error) {
+            console.error("Error resetting schedule:", error);
+        }
+    })();
+}
+
+
     const updateSchedule = async () => {
         if (!selectedDate || schedule.length === 0) {
             console.error("No schedule data to save.");
